@@ -64,3 +64,33 @@ if vim.fn.has("mac") then
   -- Open terminal in a vertical split on the right
   vim.keymap.set("n", "<leader>tv", "<cmd>botright vsplit | terminal<CR>", { desc = "Terminal (Vertical)" })
 end
+
+-- Smart Ctrl-K Handler: Shows LSP Hover Doc, or expands Rust Macros if in Rust
+local function show_doc_or_macro_expand()
+  local ft = vim.bo.filetype
+
+  if ft == "rust" then
+    local client = vim.lsp.get_clients({ bufnr = 0, name = "rust-analyzer" })[1]
+    if not client then
+      vim.lsp.buf.hover()
+      return
+    end
+    local params = vim.lsp.util.make_position_params(0, client.offset_encoding)
+    client:request("rust-analyzer/expandMacro", params, function(err, result)
+      if not err and type(result) == "table" and type(result.expansion) == "string" and result.expansion ~= "" then
+        local lines = vim.split(result.expansion, "\n")
+        vim.lsp.util.open_floating_preview(lines, "rust", {
+          border = "rounded",
+          focus_id = "rust_macro_expansion",
+        })
+        return
+      end
+      vim.lsp.buf.hover()
+    end, 0)
+  else
+    vim.lsp.buf.hover()
+  end
+end
+
+vim.keymap.set({ "n", "i" }, "<C-k>", show_doc_or_macro_expand, { desc = "Show Doc / Expand Rust Macro" })
+
